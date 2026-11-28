@@ -107,7 +107,7 @@
 		qcom,thermal-mitigation = <1500 700 600 0>;
 		qcom,fg-auto-recharge-soc = <98>;
 
-		qcom,bms-psy-name = "coulometer";
+		qcom,bms-psy-name = "bms";
 		regulator-name = "smb358_otg_vreg";
 		qcom,cold-bat-decidegc = <0>;
 		qcom,cool-bat-decidegc = <150>;
@@ -238,6 +238,7 @@
 
 &wcnss {
 	status = "okay";
+	qcom,wlan-mac-oui = [94 be 46];
 };
 
 &sdhc_2 {
@@ -297,7 +298,7 @@
 	couloMeter@55 {
 		compatible = "ti,bq27500";
 		reg = <0x55>;
-		ti,supply-name = "coulometer";
+		ti,supply-name = "bms";
 	};
 };
 
