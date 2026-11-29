@@ -2257,26 +2257,26 @@ static int kionix_accel_cdev_enable(struct sensors_classdev *sensors_cdev,
 							  struct
 							  kionix_accel_driver,
 							  cdev);
-	ktime_t ktime;
 	int pre_enable = atomic_read(&acceld->accel_enabled);
+	unsigned int delay_ms;
 
 	if (enable) {
 		if (pre_enable == 0) {
 			kionix_accel_enable(acceld);
 			atomic_set(&acceld->accel_enabled, 1);
-			acceld->kionix_accel_update_odr(acceld, atomic_read(&acceld->delay)/2);
-			if (acceld->accel_drdy==0) {
-                       		ktime = ktime_set(0,
-                                	       atomic_read(&acceld->delay) * NSEC_PER_MSEC);
-                      		 hrtimer_start(&acceld->timer_acc, ktime, HRTIMER_MODE_REL);
-               		}
-
+			delay_ms = atomic_read(&acceld->delay);
+			acceld->kionix_accel_update_odr(acceld, delay_ms);
+			if (acceld->accel_drdy == 0) {
+				hrtimer_start(&acceld->timer_acc,
+					      ms_to_ktime(delay_ms),
+					      HRTIMER_MODE_REL);
+			}
 		}
 	} else {
 		if (pre_enable == 1) {
-			if (acceld->accel_drdy==0) {
+			if (acceld->accel_drdy == 0) {
 				hrtimer_cancel(&acceld->timer_acc);
-			}	
+			}
 			kionix_accel_disable(acceld);
 			atomic_set(&acceld->accel_enabled, 0);
 		}
@@ -2293,13 +2293,23 @@ static int kionix_accel_cdev_poll_delay(struct sensors_classdev *sensors_cdev,
 							  cdev);
 
 	if (delay_ms < KIONIX_ACCEL_MIN_DELAY)
-		delay_ms = KIONIX_ACCEL_MIN_DELAY/2;
+		delay_ms = KIONIX_ACCEL_MIN_DELAY;
 	if (delay_ms > KIONIX_ACCEL_MAX_DELAY)
-		delay_ms = KIONIX_ACCEL_MAX_DELAY/2;
-	atomic_set(&acceld->delay, (unsigned int)delay_ms/2);
+		delay_ms = KIONIX_ACCEL_MAX_DELAY;
+	atomic_set(&acceld->delay, delay_ms);
+	acceld->poll_interval = delay_ms;
 	acceld->accel_delay_change = true;
-	//acceld->kionix_accel_update_odr(acceld, atomic_read(&acceld->delay));
-	//printk("%s exit\n",__func__);
+	if (atomic_read(&acceld->accel_enabled) > 0) {
+		mutex_lock(&acceld->input_dev->mutex);
+		acceld->kionix_accel_update_odr(acceld, delay_ms);
+		mutex_unlock(&acceld->input_dev->mutex);
+		if (acceld->accel_drdy == 0) {
+			hrtimer_cancel(&acceld->timer_acc);
+			hrtimer_start(&acceld->timer_acc,
+				      ms_to_ktime(delay_ms),
+				      HRTIMER_MODE_REL);
+		}
+	}
 	return 0;
 }
 
@@ -2442,27 +2452,16 @@ static int kionix_write_cal_params(struct sensors_classdev *sensors_cdev,
  */
 static enum hrtimer_restart kionix_acc_timer_handle(struct hrtimer *hrtimer)
 {
-       ktime_t ktime;
-       struct kionix_accel_driver *sensor;
+	struct kionix_accel_driver *sensor;
 
-       sensor = container_of(hrtimer, struct kionix_accel_driver, timer_acc);
+	sensor = container_of(hrtimer, struct kionix_accel_driver, timer_acc);
+	hrtimer_forward_now(&sensor->timer_acc,
+			    ms_to_ktime(atomic_read(&sensor->delay)));
+	sensor->accel_wkp_flag = 1;
+	wake_up_interruptible(&sensor->accel_wq);
 
-       ///schedule_work(&sensor->accel_work);
-
-#if 0
-       ret = queue_work(sensor->accel_workqueue,&sensor->accel_work);
-       if (!ret) {
-	       printk("queue work failed\n");
-       }
-#endif
-       ktime = ktime_set(0,
-                        atomic_read(&sensor->delay) * NSEC_PER_MSEC);
-       hrtimer_forward_now(&sensor->timer_acc, ktime);
-       sensor->accel_wkp_flag = 1;
-       wake_up_interruptible(&sensor->accel_wq);
-
-       return HRTIMER_RESTART;
- }
+	return HRTIMER_RESTART;
+}
 static struct of_device_id kionix_accel_match_table[] ;
 static int kionix_accel_probe(struct i2c_client *client,
 			      const struct i2c_device_id *id)
@@ -2656,7 +2655,8 @@ static int kionix_accel_probe(struct i2c_client *client,
 	/*atomic_set(&acceld->accel_input_event, 0); */
 	atomic_set(&acceld->accel_input_event, 1);
 	atomic_set(&acceld->accel_enable_resume, 0);
-	atomic_set(&acceld->delay, accel_pdata->poll_interval/2);
+	atomic_set(&acceld->delay, accel_pdata->poll_interval);
+	acceld->poll_interval = accel_pdata->poll_interval;
 
 	mutex_init(&acceld->mutex_earlysuspend);
 	mutex_init(&acceld->mutex_resume);
@@ -2822,7 +2822,7 @@ static int kionix_accel_resume(struct device *dev)
 {
 	struct i2c_client *client = to_i2c_client(dev);
 	struct kionix_accel_driver *acceld = i2c_get_clientdata(client);
-	ktime_t ktime;
+	unsigned int delay_ms;
 	int err;
 
 	if (!acceld->suspended_enable)
@@ -2833,12 +2833,12 @@ static int kionix_accel_resume(struct device *dev)
 	if (err < 0)
 		return err;
 
-	acceld->kionix_accel_update_odr(acceld,
-					atomic_read(&acceld->delay) / 2);
+	delay_ms = atomic_read(&acceld->delay);
+	acceld->kionix_accel_update_odr(acceld, delay_ms);
 	if (acceld->accel_drdy == 0) {
-		ktime = ktime_set(0,
-				  atomic_read(&acceld->delay) * NSEC_PER_MSEC);
-		hrtimer_start(&acceld->timer_acc, ktime, HRTIMER_MODE_REL);
+		hrtimer_start(&acceld->timer_acc,
+			      ms_to_ktime(delay_ms),
+			      HRTIMER_MODE_REL);
 	}
 
 	return 0;
