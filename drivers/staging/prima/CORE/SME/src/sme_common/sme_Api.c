@@ -2184,6 +2184,12 @@ static void sme_set_allowed_action_frames(tHalHandle hal)
 
     vos_mem_zero(sir_allowed_action_frames, sizeof(*sir_allowed_action_frames));
     sir_allowed_action_frames->bitmask = ALLOWED_ACTION_FRAMES_BITMAP;
+#ifdef WLAN_FEATURE_VOWIFI
+    if (!mac->rrm.rrmSmeContext.rrmConfig.rrmEnabled)
+        sir_allowed_action_frames->bitmask &= ~(1 << SIR_MAC_ACTION_RRM);
+#else
+    sir_allowed_action_frames->bitmask &= ~(1 << SIR_MAC_ACTION_RRM);
+#endif
     sir_allowed_action_frames->reserved = 0;
 
     status = sme_AcquireGlobalLock(&mac->sme);
