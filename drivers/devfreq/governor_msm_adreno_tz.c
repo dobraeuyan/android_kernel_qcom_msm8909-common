@@ -414,6 +414,14 @@ static int tz_get_target_freq(struct devfreq *devfreq, unsigned long *freq)
 		scm_data[3] = context_count;
 		__secure_tz_update_entry3(scm_data, sizeof(scm_data),
 					&val, sizeof(val), priv);
+		if (level > 0 && val >= 0 &&
+		    (u64)priv->bin.busy_time * 100ULL >=
+		    (u64)priv->bin.total_time * 60ULL)
+			val = -1;
+		else if (level == 0 && val > 0 &&
+			 (u64)priv->bin.busy_time * 100ULL >=
+			 (u64)priv->bin.total_time * 35ULL)
+			val = 0;
 	}
 	priv->bin.total_time = 0;
 	priv->bin.busy_time = 0;
