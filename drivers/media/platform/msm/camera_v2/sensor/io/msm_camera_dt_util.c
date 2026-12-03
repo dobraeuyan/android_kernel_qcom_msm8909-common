@@ -217,9 +217,6 @@ int msm_sensor_get_sub_module_index(struct device_node *of_node,
 			goto ERROR;
 		}
 		sensor_info->subdev_id[SUB_MODULE_ACTUATOR] = val;
-		pr_err("DIAG dt_submod: of_node=%s -> subdev_id[ACTUATOR] = %d "
-			"(sensor_info=%p)\n", of_node->name,
-			sensor_info->subdev_id[SUB_MODULE_ACTUATOR], sensor_info);
 		of_node_put(src_node);
 		src_node = NULL;
 	}
@@ -399,20 +396,6 @@ int msm_sensor_get_sub_module_index(struct device_node *of_node,
 	}
 
 	*s_info = sensor_info;
-	{
-		char b[256];
-		int n = 0, j;
-		n += scnprintf(b, sizeof(b), "DIAG dt_submod[%s]:",
-				of_node->name);
-		for (j = 0; j < SUB_MODULE_MAX && n < (int)sizeof(b) - 8; j++)
-			n += scnprintf(b + n, sizeof(b) - n, " %d",
-				sensor_info->subdev_id[j]);
-		pr_err("%s (SENSOR=%d CHROMATIX=%d ACTUATOR=%d EEPROM=%d)\n", b,
-			sensor_info->subdev_id[SUB_MODULE_SENSOR],
-			sensor_info->subdev_id[SUB_MODULE_CHROMATIX],
-			sensor_info->subdev_id[SUB_MODULE_ACTUATOR],
-			sensor_info->subdev_id[SUB_MODULE_EEPROM]);
-	}
 	return rc;
 ERROR:
 	kfree(sensor_info);

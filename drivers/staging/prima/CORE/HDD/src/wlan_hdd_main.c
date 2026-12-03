@@ -8227,6 +8227,8 @@ v_BOOL_t hdd_is_valid_mac_address(const tANI_U8 *pMacAddr)
   \return - 0 for success non-zero for failure
 
   --------------------------------------------------------------------------*/
+static void hdd_dp_util_send_rps_ind(hdd_context_t *hdd_ctxt);
+
 int __hdd_open(struct net_device *dev)
 {
    hdd_adapter_t *pAdapter = WLAN_HDD_GET_PRIV_PTR(dev);
@@ -8308,6 +8310,8 @@ int __hdd_open(struct net_device *dev)
        hddLog(VOS_TRACE_LEVEL_INFO, FL("Enabling queues"));
        netif_tx_start_all_queues(dev);
    }
+
+   hdd_dp_util_send_rps_ind(pHddCtx);
 
    return 0;
 }
@@ -15268,12 +15272,36 @@ static int kickstart_driver(void)
 static int fwpath_changed_handler(const char *kmessage,
                                   const struct kernel_param *kp)
 {
+   char incoming[BUF_LEN];
+   size_t len;
    int ret;
 
-   ret = param_set_copystring(kmessage, kp);
-   if (0 == ret)
-      ret = kickstart_driver();
-   return ret;
+   len = strnlen(kmessage, BUF_LEN);
+   if (len >= BUF_LEN)
+      return -ENOSPC;
+
+   memcpy(incoming, kmessage, len);
+   incoming[len] = '\0';
+   while (len > 0 && (incoming[len - 1] == '\n' ||
+                      incoming[len - 1] == '\r'))
+      incoming[--len] = '\0';
+
+   if (wlan_hdd_inited && !strcmp(fwpath.string, incoming))
+      return 0;
+
+   ret = param_set_copystring(incoming, kp);
+   if (ret)
+      return ret;
+
+   if (!strcmp(incoming, "off")) {
+      if (wlan_hdd_inited) {
+         hdd_driver_exit();
+         wlan_hdd_inited = 0;
+      }
+      return 0;
+   }
+
+   return kickstart_driver();
 }
 
 /**---------------------------------------------------------------------------

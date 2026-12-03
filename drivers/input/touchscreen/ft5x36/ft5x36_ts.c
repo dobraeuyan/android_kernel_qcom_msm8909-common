@@ -1543,7 +1543,7 @@ static int fts_ts_probe(struct i2c_client *client,
 	unsigned char fw_ver_val;   //add by pangle for hardware info at 20140928
 	unsigned char fw_ver_addr;  //add by pangle for hardware info at 20140928
 	unsigned char ven_id_addr;
-	//char projectcode[32]; 
+	bool input_registered = false;
 
 	if (client->dev.of_node) {
 		pdata = devm_kzalloc(&client->dev,
@@ -1637,25 +1637,18 @@ static int fts_ts_probe(struct i2c_client *client,
 	input_dev->id.product = 0x0101;
 	input_dev->id.vendor = 0x1010;
 	input_dev->id.version = 0x000a;
-	err = input_register_device(input_dev);
-	if (err) {
-		dev_err(&client->dev,
-			"fts_ts_probe: failed to register input device: %s\n",
-			dev_name(&client->dev));
-		goto free_inputdev;
-	}
-		
+
 	if (pdata->power_init) {
 		err = pdata->power_init(true);
 		if (err) {
 			dev_err(&client->dev, "power init failed");
-			goto unreg_inputdev;
+			goto free_inputdev;
 		}
 	} else {
 		err = ft5x36_power_init(fts_ts, true);
 		if (err) {
 			dev_err(&client->dev, "power init failed");
-			goto unreg_inputdev;
+			goto free_inputdev;
 		}
 	}
 
@@ -1722,11 +1715,18 @@ static int fts_ts_probe(struct i2c_client *client,
 	/*get some register information */
 	ven_id_addr = FTS_REG_VENDOR_ID;
 	err = fts_i2c_Read(client, &ven_id_addr, 1, &ven_id_val, 1);
-	printk(KERN_INFO"[FTS]FTS_REG_VENDOR_ID =0x%X\n ",ven_id_val);
 	if (err < 0) {
-		dev_err(&client->dev, "vendor id read failed");
+		dev_dbg(&client->dev, "vendor id read failed");
 		goto free_reset_gpio;
 	}
+	err = input_register_device(input_dev);
+	if (err) {
+		dev_err(&client->dev,
+			"fts_ts_probe: failed to register input device: %s\n",
+			dev_name(&client->dev));
+		goto free_reset_gpio;
+	}
+	input_registered = true;
 	/*Added by liumx for tp no effect 2013.10.9 start*/
 	/*
 	fts_ts->fts_wq = create_workqueue("fts_wq");
@@ -1849,9 +1849,10 @@ pwr_deinit:
 		pdata->power_init(false);
 	else
 		ft5x36_power_init(fts_ts, false);
-unreg_inputdev:
-	input_unregister_device(input_dev);
-	input_dev = NULL;
+	if (input_registered) {
+		input_unregister_device(input_dev);
+		input_dev = NULL;
+	}
 
 free_inputdev:
 	input_free_device(input_dev);

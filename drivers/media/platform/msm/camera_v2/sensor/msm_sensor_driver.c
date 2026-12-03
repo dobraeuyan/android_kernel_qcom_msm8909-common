@@ -717,14 +717,6 @@ static void msm_sensor_fill_sensor_info(struct msm_sensor_ctrl_t *s_ctrl,
 		s_ctrl->msm_sd.sd.entity.flags = mount_pos | MEDIA_ENT_FL_DEFAULT;
 	}
 
-	pr_err("DIAG fill_info[%s]: name=\"%s\" mount_angle=%u is_valid=%u position=%u flags=%#lx\n",
-		s_ctrl->sensordata->sensor_name,
-		sensor_info->sensor_name,
-		sensor_info->sensor_mount_angle,
-		sensor_info->is_mount_angle_valid,
-		sensor_info->position,
-		s_ctrl->msm_sd.sd.entity.flags);
-
 	strlcpy(entity_name, s_ctrl->msm_sd.sd.entity.name, MAX_SENSOR_NAME);
 }
 

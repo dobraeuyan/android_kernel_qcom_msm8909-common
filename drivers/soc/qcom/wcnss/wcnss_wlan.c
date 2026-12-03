@@ -1941,12 +1941,7 @@ static int wcnss_smd_tx(void *data, int len)
 
 	ret = smd_write_avail(penv->smd_ch);
 	if (ret < len) {
-		/* X104DBG: print the actual write space vs requested len so we
-		 * can tell "fifo too small" (avail stays a small constant near
-		 * the WCNSS_CTRL fifo ceiling) apart from "firmware not draining
-		 * yet" (avail starts ~0 and should grow as the remote consumes).
-		 */
-		wcnss_log(ERR, "no space available for smd frame: avail=%d len=%d\n",
+		wcnss_log(DBG, "no space available for smd frame: avail=%d len=%d\n",
 			  ret, len);
 		return -ENOSPC;
 	}

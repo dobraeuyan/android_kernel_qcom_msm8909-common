@@ -623,24 +623,37 @@ static int smb358_fastchg_current_set(struct smb358_charger *chip,
 #define MAX_FLOAT_MV		4500
 #define VFLOAT_STEP_MV		20
 #define VFLOAT_4350MV		4350
+static u8 smb358_vfloat_mv_to_reg(int vfloat_mv)
+{
+	if (VFLOAT_4350MV == vfloat_mv)
+		return 0x2B;
+	if (vfloat_mv > VFLOAT_4350MV)
+		return (vfloat_mv - MIN_FLOAT_MV) / VFLOAT_STEP_MV + 1;
+	return (vfloat_mv - MIN_FLOAT_MV) / VFLOAT_STEP_MV;
+}
+
+static unsigned int smb358_get_target_vddmax(struct smb358_charger *chip)
+{
+	unsigned int vddmax = chip->vfloat_mv;
+
+	if (chip->batt_cool)
+		vddmax = min(vddmax, chip->cool_bat_mv);
+	if (chip->batt_warm)
+		vddmax = min(vddmax, chip->warm_bat_mv);
+
+	return vddmax;
+}
+
 static int smb358_float_voltage_set(struct smb358_charger *chip, int vfloat_mv)
 {
-	u8 temp;
-
 	if ((vfloat_mv < MIN_FLOAT_MV) || (vfloat_mv > MAX_FLOAT_MV)) {
 		dev_err(chip->dev, "bad float voltage mv =%d asked to set\n",
 					vfloat_mv);
 		return -EINVAL;
 	}
 
-	if (VFLOAT_4350MV == vfloat_mv)
-		temp = 0x2B;
-	else if (vfloat_mv > VFLOAT_4350MV)
-		temp = (vfloat_mv - MIN_FLOAT_MV) / VFLOAT_STEP_MV + 1;
-	else
-		temp = (vfloat_mv - MIN_FLOAT_MV) / VFLOAT_STEP_MV;
-
-	return smb358_masked_write(chip, VFLOAT_REG, VFLOAT_MASK, temp);
+	return smb358_masked_write(chip, VFLOAT_REG, VFLOAT_MASK,
+					smb358_vfloat_mv_to_reg(vfloat_mv));
 }
 
 #define CHG_ITERM_30MA			0x00
@@ -1037,15 +1050,18 @@ skip:
 #define OTG_FREQUENCY		0X80
 #define SWITCHING_FREQUENCY 	BIT(7)
 
-static int smb358_hw_init(struct smb358_charger *chip)
+static void smb358_chg_set_appropriate_battery_current(
+				struct smb358_charger *chip);
+static void smb358_chg_set_appropriate_vddmax(struct smb358_charger *chip);
+static void smb358_jeita_self_heal(struct smb358_charger *chip);
+
+static int smb358_apply_volatile_cfg(struct smb358_charger *chip)
 {
 	int rc;
 	u8 reg = 0, mask = 0;
 
-	if (chip->chg_autonomous_mode) {
-		dev_dbg(chip->dev, "Charger configured for autonomous mode\n");
+	if (chip->chg_autonomous_mode)
 		return 0;
-	}
 
 	rc = smb358_enable_volatile_writes(chip);
 	if (rc) {
@@ -1071,8 +1087,6 @@ static int smb358_hw_init(struct smb358_charger *chip)
 		return rc;
 	}
 
-	rc = smb358_masked_write(chip, CMD_A_REG, CMD_A_CHG_SUSP_EN_MASK,0);
-
 	rc = smb358_masked_write(chip, VARIOUS_FUNC_REG,
 		VARIOUS_FUNC_USB_SUSP_MASK, VARIOUS_FUNC_USB_SUSP_EN_REG_BIT);
 	if (rc) {
@@ -1087,7 +1101,7 @@ static int smb358_hw_init(struct smb358_charger *chip)
 
 	rc = smb358_otg_set_limit_current(chip);
 	if (rc < 0)
-		pr_err("set otg current limit fail rc =%d\n",rc);
+		pr_err("set otg current limit fail rc =%d\n", rc);
 
 	rc = smb358_masked_write(chip, CHG_CTRL_REG, CHG_CTRL_APSD_EN_MASK, reg);
 	if (rc) {
@@ -1121,17 +1135,8 @@ static int smb358_hw_init(struct smb358_charger *chip)
 		return rc;
 	}
 
-	rc = smb358_fastchg_current_set(chip, chip->fastchg_current_max_ma);
-	if (rc) {
-		dev_err(chip->dev, "Couldn't set fastchg current rc=%d\n", rc);
-		return rc;
-	}
-
-	rc = smb358_float_voltage_set(chip, chip->vfloat_mv);
-	if (rc < 0) {
-		dev_err(chip->dev, "Couldn't set float voltage rc = %d\n", rc);
-		return rc;
-	}
+	smb358_chg_set_appropriate_battery_current(chip);
+	smb358_chg_set_appropriate_vddmax(chip);
 
 	rc = smb358_term_current_set(chip);
 	if (rc)
@@ -1140,6 +1145,45 @@ static int smb358_hw_init(struct smb358_charger *chip)
 	rc = smb358_recharge_and_inhibit_set(chip);
 	if (rc)
 		dev_err(chip->dev, "Couldn't set recharge para rc=%d\n", rc);
+
+	rc = smb358_masked_write(chip, OTHER_CTRL_REG, CHG_LOW_BATT_THRESHOLD,
+						SMB358_BATT_GOOD_THRE_2P5);
+	if (rc)
+		dev_err(chip->dev, "Couldn't write OTHER_CTRL_REG, rc = %d\n", rc);
+
+	return rc;
+}
+
+static void smb358_restore_volatile_cfg(struct smb358_charger *chip)
+{
+	if (chip->chg_autonomous_mode)
+		return;
+
+	smb358_jeita_self_heal(chip);
+	if (smb358_apply_volatile_cfg(chip))
+		return;
+
+	mutex_lock(&chip->path_suspend_lock);
+	__smb358_path_suspend(chip, !!chip->usb_suspended);
+	mutex_unlock(&chip->path_suspend_lock);
+
+	__smb358_charging_disable(chip, !!chip->charging_disabled_status);
+}
+
+static int smb358_hw_init(struct smb358_charger *chip)
+{
+	int rc;
+
+	if (chip->chg_autonomous_mode) {
+		dev_dbg(chip->dev, "Charger configured for autonomous mode\n");
+		return 0;
+	}
+
+	rc = smb358_apply_volatile_cfg(chip);
+	if (rc)
+		return rc;
+
+	rc = smb358_masked_write(chip, CMD_A_REG, CMD_A_CHG_SUSP_EN_MASK, 0);
 
 	if (!chip->skip_usb_suspend_for_fake_battery) {
 		if ((chip->connected_rid >= MIN_INV_BATT_ID) &&
@@ -1161,11 +1205,6 @@ static int smb358_hw_init(struct smb358_charger *chip)
 			dev_err(chip->dev, "Couldn't enable charging\n");
 	}
 
-	rc = smb358_masked_write(chip, OTHER_CTRL_REG, CHG_LOW_BATT_THRESHOLD,
-						SMB358_BATT_GOOD_THRE_2P5);
-	if (rc)
-		dev_err(chip->dev, "Couldn't write OTHER_CTRL_REG, rc = %d\n", rc);
-
 	return rc;
 }
 
@@ -1184,6 +1223,7 @@ static enum power_supply_property smb358_battery_properties[] = {
 	POWER_SUPPLY_PROP_CURRENT_NOW,
 	POWER_SUPPLY_PROP_CHARGE_COUNTER,
 	POWER_SUPPLY_PROP_CHARGE_FULL,
+	POWER_SUPPLY_PROP_CYCLE_COUNT,
 	POWER_SUPPLY_PROP_SYSTEM_TEMP_LEVEL,
 };
 
@@ -1297,6 +1337,16 @@ static int smb358_get_prop_batt_charge_full(struct smb358_charger *chip)
 	int val;
 
 	if (smb358_bms_read(chip, POWER_SUPPLY_PROP_CHARGE_FULL, &val))
+		return val;
+
+	return 0;
+}
+
+static int smb358_get_prop_batt_cycle_count(struct smb358_charger *chip)
+{
+	int val;
+
+	if (smb358_bms_read(chip, POWER_SUPPLY_PROP_CYCLE_COUNT, &val))
 		return val;
 
 	return 0;
@@ -1826,6 +1876,9 @@ static int smb358_battery_get_property(struct power_supply *psy,
 	case POWER_SUPPLY_PROP_CHARGE_FULL:
 		val->intval = smb358_get_prop_batt_charge_full(chip);
 		break;
+	case POWER_SUPPLY_PROP_CYCLE_COUNT:
+		val->intval = smb358_get_prop_batt_cycle_count(chip);
+		break;
 	case POWER_SUPPLY_PROP_SYSTEM_TEMP_LEVEL:
 		val->intval = chip->therm_lvl_sel;
 		break;
@@ -1906,6 +1959,7 @@ static int apsd_complete(struct smb358_charger *chip, u8 status)
 	}
 
 	chip->chg_present = !!status;
+	smb358_restore_volatile_cfg(chip);
 
 	if (chip->usb_psy) {
 		chip->usb_supply_type = type;
@@ -1953,6 +2007,9 @@ static int apsd_complete(struct smb358_charger *chip, u8 status)
 static int chg_uv(struct smb358_charger *chip, u8 status)
 {
 	int rc;
+
+	if (status == 0)
+		smb358_restore_volatile_cfg(chip);
 
 	if (chip->disable_apsd && status == 0) {
 		chip->chg_present = true;
@@ -2045,15 +2102,7 @@ static void smb358_chg_set_appropriate_battery_current(
 static void smb358_chg_set_appropriate_vddmax(
 				struct smb358_charger *chip)
 {
-	int rc;
-	unsigned int vddmax = chip->vfloat_mv;
-
-	if (chip->batt_cool)
-		vddmax = min(vddmax, chip->cool_bat_mv);
-	if (chip->batt_warm)
-		vddmax = min(vddmax, chip->warm_bat_mv);
-
-	rc = smb358_float_voltage_set(chip, vddmax);
+	smb358_float_voltage_set(chip, smb358_get_target_vddmax(chip));
 }
 
 #define HYSTERESIS_DECIDEGC 20
@@ -2521,6 +2570,7 @@ static void smb358_external_power_changed(struct power_supply *psy)
 {
 	struct smb358_charger *chip = power_supply_get_drvdata(psy);
 	int current_limit = 0;
+	u8 vfloat_reg = 0, pin_reg = 0, expected_vfloat;
 
 	if (chip->bms_psy_name)
 		chip->bms_psy = power_supply_get_by_name(chip->bms_psy_name);
@@ -2528,8 +2578,26 @@ static void smb358_external_power_changed(struct power_supply *psy)
 	current_limit = chip->usb_current_max / 1000;
 
 	smb358_enable_volatile_writes(chip);
-	smb358_set_usb_chg_current(chip, current_limit);
 	smb358_jeita_self_heal(chip);
+
+	if (chip->chg_present && !chip->chg_autonomous_mode) {
+		expected_vfloat = smb358_vfloat_mv_to_reg(
+					smb358_get_target_vddmax(chip));
+		if (!smb358_read_reg(chip, VFLOAT_REG, &vfloat_reg) &&
+		    !smb358_read_reg(chip, CHG_PIN_EN_CTRL_REG, &pin_reg) &&
+		    ((vfloat_reg & VFLOAT_MASK) != expected_vfloat ||
+		     (pin_reg & CHG_PIN_CTRL_CHG_EN_MASK) !=
+		      CHG_PIN_CTRL_CHG_EN_LOW_REG_BIT)) {
+			smb358_restore_volatile_cfg(chip);
+			if (chip->batt_full) {
+				chip->batt_full = false;
+				if (chip->batt_psy)
+					power_supply_changed(chip->batt_psy);
+			}
+		}
+	}
+
+	smb358_set_usb_chg_current(chip, current_limit);
 }
 
 static int smb_parse_dt(struct smb358_charger *chip)

@@ -696,35 +696,19 @@ skip_sysfs_create:
 				"qcom,msm-imem-restart_reason");
 	if (!np) {
 		pr_err("unable to find DT imem restart reason node\n");
-		pr_err("msm-restart: SIN nodo restart_reason: los destinos de reboot (bootloader/recovery/oem-*) NO funcionaran\n");
 	} else {
-		struct resource res;
-
-		if (!of_address_to_resource(np, 0, &res))
-			pr_info("msm-restart: restart_reason nodo=%s phys=%pa\n",
-				np->full_name, &res.start);
-
 		restart_reason = of_iomap(np, 0);
 		if (!restart_reason) {
 			pr_err("unable to map imem restart reason offset\n");
-			pr_err("msm-restart: of_iomap fallo -> el probe ABORTA y arm_pm_restart se queda sin asignar\n");
 			ret = -ENOMEM;
 			goto err_restart_reason;
 		}
-		pr_info("msm-restart: restart_reason mapeado en %p, valor actual=0x%08x\n",
-			restart_reason, __raw_readl(restart_reason));
 	}
 
 	mem = platform_get_resource_byname(pdev, IORESOURCE_MEM, "pshold-base");
-	if (!mem) {
-		pr_err("msm-restart: falta el recurso 'pshold-base' (reg-names en qcom,pshold?): el probe va a fallar\n");
-	}
 	msm_ps_hold = devm_ioremap_resource(dev, mem);
-	if (IS_ERR(msm_ps_hold)) {
-		pr_err("msm-restart: ioremap de pshold-base fallo (%ld); SIN arm_pm_restart -> ningun destino de reboot funcionara\n",
-		       PTR_ERR(msm_ps_hold));
+	if (IS_ERR(msm_ps_hold))
 		return PTR_ERR(msm_ps_hold);
-	}
 
 	mem = platform_get_resource_byname(pdev, IORESOURCE_MEM,
 					   "tcsr-boot-misc-detect");
@@ -733,9 +717,6 @@ skip_sysfs_create:
 
 	pm_power_off = do_msm_poweroff;
 	arm_pm_restart = do_msm_restart;
-
-	pr_info("msm-restart: probe OK, arm_pm_restart instalado (restart_reason=%p)\n",
-		restart_reason);
 
 	if (scm_is_call_available(SCM_SVC_PWR, SCM_IO_DISABLE_PMIC_ARBITER) > 0)
 		scm_pmic_arbiter_disable_supported = true;
@@ -753,8 +734,6 @@ skip_sysfs_create:
 	return 0;
 
 err_restart_reason:
-	pr_err("msm-restart: PROBE ABORTADO (%d): arm_pm_restart NO instalado -> machine_restart() acabara en \"Reboot failed -- System halted\"\n",
-	       ret);
 #ifdef CONFIG_QCOM_DLOAD_MODE
 	iounmap(emergency_dload_mode_addr);
 	iounmap(dload_mode_addr);

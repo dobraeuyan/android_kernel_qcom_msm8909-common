@@ -3016,7 +3016,9 @@ static void sdhci_cmd_irq(struct sdhci_host *host, u32 intmask, u32 *intmask_p)
 			host->mmc->err_stats[MMC_ERR_CMD_TIMEOUT]++;
 		} else {
 			host->cmd->error = -EILSEQ;
-			host->mmc->err_stats[MMC_ERR_CMD_CRC]++;
+			if (host->cmd->opcode != MMC_SEND_TUNING_BLOCK &&
+			    host->cmd->opcode != MMC_SEND_TUNING_BLOCK_HS200)
+				host->mmc->err_stats[MMC_ERR_CMD_CRC]++;
 		}
 
 		if (intmask & SDHCI_INT_AUTO_CMD_ERR) {
@@ -3176,7 +3178,9 @@ static void sdhci_data_irq(struct sdhci_host *host, u32 intmask)
 	else if ((intmask & SDHCI_INT_DATA_CRC) &&
 		(command != MMC_BUS_TEST_R)) {
 		host->data->error = -EILSEQ;
-		host->mmc->err_stats[MMC_ERR_DAT_CRC]++;
+		if (command != MMC_SEND_TUNING_BLOCK &&
+		    command != MMC_SEND_TUNING_BLOCK_HS200)
+			host->mmc->err_stats[MMC_ERR_DAT_CRC]++;
 	}
 	else if (intmask & SDHCI_INT_ADMA_ERROR) {
 		pr_err("%s: ADMA error\n", mmc_hostname(host->mmc));

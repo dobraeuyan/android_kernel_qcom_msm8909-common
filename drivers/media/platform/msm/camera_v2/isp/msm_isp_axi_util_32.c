@@ -513,7 +513,7 @@ void msm_isp_notify(struct vfe_device *vfe_dev, uint32_t event_type,
 	switch (event_type) {
 	case ISP_EVENT_SOF:
 		if ((frame_src == VFE_PIX_0) && (vfe_dev->isp_sof_debug < 5)) {
-			pr_err("%s: PIX0 frame id: %u\n", __func__,
+			pr_debug("%s: PIX0 frame id: %u\n", __func__,
 				vfe_dev->axi_data.src_info[VFE_PIX_0].frame_id);
 		vfe_dev->isp_sof_debug++;
 		}

@@ -55,9 +55,16 @@ static void ion_page_pool_free_pages(struct ion_page_pool *pool,
 	__free_pages(page, pool->order);
 }
 
+#define ION_PAGE_POOL_MAX_PAGES 512
+
 static int ion_page_pool_add(struct ion_page_pool *pool, struct page *page)
 {
 	mutex_lock(&pool->mutex);
+	if (((pool->high_count + pool->low_count) << pool->order) >=
+	    ION_PAGE_POOL_MAX_PAGES) {
+		mutex_unlock(&pool->mutex);
+		return -ENOMEM;
+	}
 	if (PageHighMem(page)) {
 		list_add_tail(&page->lru, &pool->high_items);
 		pool->high_count++;

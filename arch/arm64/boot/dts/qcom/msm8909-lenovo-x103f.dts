@@ -195,8 +195,6 @@
 	Goodix-TS@14 {
 		compatible = "goodix,Goodix-TS";
 		reg = <0x14>;
-		interrupt-parent = <&msm_gpio>;
-		interrupts = <13 0x2008>;
 		vdd-supply = <&pm8916_l17>;
 		vcc_i2c-supply = <&pm8916_l6>;
 		pinctrl-names = "eint_as_int", "eint_output_low",
@@ -208,7 +206,6 @@
 		goodix,display-coords = <0 0 1280 800>;
 		goodix,panel-coords = <0 0 1280 800>;
 		goodix,irq-gpio = <&msm_gpio 13 0x00>;
-		goodix,button-map = <158 139 172>;
 		goodix,i2c-pull-up;
 		status = "ok";
 	};
@@ -229,7 +226,6 @@
 		focaltech,max_touch_point = <10>;
 		focaltech,display-coords = <0 0 800 1280>;
 		focaltech,panel-coords = <0 0 800 1280>;
-		focaltech,button-map = <139 172 158>;
 		focaltech,no-force-update;
 		focaltech,i2c-pull-up;
 		focaltech,auto_clb;
@@ -308,4 +304,8 @@
 
 &pm8916_vadc {
 	/delete-node/ chan@36;
+};
+
+&pm8916_leds {
+	status = "disabled";
 };

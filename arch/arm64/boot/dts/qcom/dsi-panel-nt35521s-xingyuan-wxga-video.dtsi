@@ -17,12 +17,12 @@
 		qcom,mdss-dsi-panel-controller = <&mdss_dsi0>;
 		qcom,mdss-dsi-panel-type = "dsi_video_mode";
 		qcom,mdss-dsi-panel-destination = "display_1";
-		qcom,mdss-dsi-panel-framerate = <58>;
+		qcom,mdss-dsi-panel-framerate = <60>;
 		qcom,mdss-dsi-virtual-channel-id = <0x0>;
 		qcom,mdss-dsi-stream = <0x0>;
 		qcom,mdss-dsi-panel-width = <0x320>;
 		qcom,mdss-dsi-panel-height = <0x500>;
-		qcom,mdss-dsi-h-front-porch = <0xb4>;
+		qcom,mdss-dsi-h-front-porch = <0x90>;
 		qcom,mdss-dsi-h-back-porch = <0x5a>;
 		qcom,mdss-dsi-h-pulse-width = <0x4>;
 		qcom,mdss-dsi-h-sync-skew = <0x0>;
@@ -43,7 +43,6 @@
 		qcom,mdss-dsi-lp11-init;
 		qcom,mdss-dsi-h-sync-pulse = <0x1>;
 		qcom,mdss-dsi-traffic-mode = <0x2>;
-		qcom,mdss-dsi-hfp-power-mode;
 		qcom,mdss-dsi-lane-map = <0x0>;
 		qcom,mdss-dsi-bllp-eof-power-mode;
 		qcom,mdss-dsi-bllp-power-mode;

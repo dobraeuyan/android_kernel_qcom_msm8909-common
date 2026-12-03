@@ -1536,18 +1536,6 @@ int mdp3_ctrl_reset(struct msm_fb_data_type *mfd)
 
 		if (mdp3_res->splash_mem_addr && mdp3_res->splash_mem_size) {
 			void *splash_vaddr;
-			pr_info("X104DBG: memsetting splash memory to black: %pa (size: %zx)\n",
-				&mdp3_res->splash_mem_addr, (size_t)mdp3_res->splash_mem_size);
-			/*
-			 * The cont-splash carveout is normal System RAM (pfn_valid),
-			 * so ioremap()/ioremap_wc() refuses it (WARN at
-			 * arch/arm/mm/ioremap.c + returns NULL), the memset never ran
-			 * and the splash was never blanked -> green/splash flash on the
-			 * LK->Android handoff. memremap(MEMREMAP_WB) reuses the kernel
-			 * linear mapping for RAM; after the memset we clean the dcache
-			 * to PoC so the free-running display DMA reads the zeros from
-			 * DRAM instead of the stale splash still in cache.
-			 */
 			splash_vaddr = memremap(mdp3_res->splash_mem_addr,
 					mdp3_res->splash_mem_size, MEMREMAP_WB);
 			if (splash_vaddr) {
@@ -1555,9 +1543,8 @@ int mdp3_ctrl_reset(struct msm_fb_data_type *mfd)
 				__cpuc_flush_dcache_area(splash_vaddr,
 					mdp3_res->splash_mem_size);
 				memunmap(splash_vaddr);
-				pr_info("X104DBG: splash memory memset complete\n");
 			} else {
-				pr_err("X104DBG: failed to memremap splash memory\n");
+				pr_err("failed to memremap splash memory\n");
 			}
 		}
 		/*
@@ -1821,18 +1808,13 @@ static int mdp3_ctrl_display_commit_kickoff(struct msm_fb_data_type *mfd,
 	frame_rate = mdss_panel_get_framerate(panel_info, FPS_RESOLUTION_HZ);
 	client = mdp3_get_ion_client(mfd);
 
-	if (mdp3_bufq_count(&mdp3_session->bufq_in) == 0) {
-		if (mdp3_session->in_splash_screen)
-			pr_info("X104DBG commit_kickoff: no buffer in bufq_in (splash still up)\n");
+	if (mdp3_bufq_count(&mdp3_session->bufq_in) == 0)
 		return -EPERM;
-	}
 
 	panel = mdp3_session->panel;
 	mutex_lock(&mdp3_res->fs_idle_pc_lock);
 	if (mdp3_session->in_splash_screen ||
 		mdp3_res->idle_pc) {
-		pr_info("X104DBG %s: splash-takeover in_splash=%d idle_pc=%d\n", __func__,
-			mdp3_session->in_splash_screen, mdp3_res->idle_pc);
 		rc = mdp3_ctrl_reset(mfd);
 		if (rc) {
 			pr_err("fail to reset display\n");
@@ -2061,8 +2043,6 @@ static void mdp3_ctrl_pan_display(struct msm_fb_data_type *mfd)
 	mutex_lock(&mdp3_res->fs_idle_pc_lock);
 	if (mdp3_session->in_splash_screen ||
 		mdp3_res->idle_pc) {
-		pr_info("X104DBG %s: splash-takeover in_splash=%d idle_pc=%d\n", __func__,
-			mdp3_session->in_splash_screen, mdp3_res->idle_pc);
 		rc = mdp3_ctrl_reset(mfd);
 		if (rc) {
 			pr_err("fail to reset display\n");

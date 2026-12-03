@@ -547,7 +547,7 @@ static bool msm_dcvs_enc_check(struct msm_vidc_inst *inst)
 
 	res = &inst->core->resources;
 	if (!res->dcvs_limit) {
-		dprintk(VIDC_ERR,
+		dprintk(VIDC_DBG,
 			"%s Dcvs limit table uninitialized\n", __func__);
 		return false;
 	}

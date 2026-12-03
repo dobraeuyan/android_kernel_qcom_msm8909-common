@@ -3242,7 +3242,7 @@ static void venus_hfi_pm_handler(struct work_struct *work)
 				VIDC_CPU_CS_SCIACMDARG0);
 		if (!(wfi_status & BIT(0)) ||
 				!(idle_status & BIT(30))) {
-			dprintk(VIDC_WARN, "Skipping PC\n");
+			dprintk(VIDC_DBG, "Skipping PC\n");
 			goto skip_power_off;
 		}
 
@@ -3285,7 +3285,7 @@ static void venus_hfi_pm_handler(struct work_struct *work)
 
 skip_power_off:
 	device->skip_pc_count++;
-	dprintk(VIDC_WARN, "Skip PC(%d, %#x, %#x, %#x)\n",
+	dprintk(VIDC_DBG, "Skip PC(%d, %#x, %#x, %#x)\n",
 		device->skip_pc_count, wfi_status, idle_status, pc_ready);
 	queue_delayed_work(device->venus_pm_workq,
 			&venus_hfi_pm_work,
