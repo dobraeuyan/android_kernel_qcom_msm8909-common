@@ -1283,6 +1283,8 @@ static void hdd_SendAssociationEvent(struct net_device *dev,tCsrRoamInfo *pCsrRo
         hdd_SendUpdateBeaconIEsEvent(pAdapter, pCsrRoamInfo);
 
         hdd_manage_delack_timer(pHddCtx);
+        hdd_dp_util_send_rps_ind(pHddCtx);
+        hdd_prevent_suspend_timeout(3000, WIFI_POWER_EVENT_WAKELOCK_RESUME_WLAN);
 
         /* Send IWEVASSOCRESPIE Event if WLAN_FEATURE_CIQ_METRICS is Enabled Or
          * Send IWEVASSOCRESPIE Event if WLAN_FEATURE_VOWIFI_11R is Enabled

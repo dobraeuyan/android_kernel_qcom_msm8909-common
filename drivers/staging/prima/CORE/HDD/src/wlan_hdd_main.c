@@ -8227,8 +8227,6 @@ v_BOOL_t hdd_is_valid_mac_address(const tANI_U8 *pMacAddr)
   \return - 0 for success non-zero for failure
 
   --------------------------------------------------------------------------*/
-static void hdd_dp_util_send_rps_ind(hdd_context_t *hdd_ctxt);
-
 int __hdd_open(struct net_device *dev)
 {
    hdd_adapter_t *pAdapter = WLAN_HDD_GET_PRIV_PTR(dev);
@@ -13733,7 +13731,7 @@ void hdd_init_frame_logging(hdd_context_t* pHddCtx)
    return;
 }
 
-static void hdd_dp_util_send_rps_ind(hdd_context_t  *hdd_ctxt)
+void hdd_dp_util_send_rps_ind(hdd_context_t  *hdd_ctxt)
 {
     hdd_adapter_t *adapter;
     hdd_adapter_list_node_t *adapter_node, *next;
