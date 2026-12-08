@@ -230,6 +230,7 @@
 
 		qcom,legacy-m-userspace-abi;
 		qcom,actuator-htc-cfgtype;
+		qcom,actuator-msb-first;
 	};
 
 	qcom,camera@0 {

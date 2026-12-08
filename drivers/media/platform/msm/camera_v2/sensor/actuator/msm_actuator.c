@@ -123,7 +123,11 @@ static void msm_actuator_parse_i2c_params(struct msm_actuator_ctrl_t *a_ctrl,
 				i2c_byte1 = write_arr[i].reg_addr;
 				i2c_byte2 = value;
 				if (size != (i+1)) {
-					i2c_byte2 = value & 0xFF;
+					if (a_ctrl->msb_first)
+						i2c_byte2 =
+							(value & 0xFF00) >> 8;
+					else
+						i2c_byte2 = value & 0xFF;
 					CDBG("byte1:0x%x, byte2:0x%x\n",
 						i2c_byte1, i2c_byte2);
 					if (a_ctrl->i2c_tbl_index >
@@ -147,7 +151,11 @@ static void msm_actuator_parse_i2c_params(struct msm_actuator_ctrl_t *a_ctrl,
 					a_ctrl->i2c_tbl_index++;
 					i++;
 					i2c_byte1 = write_arr[i].reg_addr;
-					i2c_byte2 = (value & 0xFF00) >> 8;
+					if (a_ctrl->msb_first)
+						i2c_byte2 = value & 0xFF;
+					else
+						i2c_byte2 =
+							(value & 0xFF00) >> 8;
 				}
 			} else {
 				i2c_byte1 = (value & 0xFF00) >> 8;
@@ -1387,15 +1395,6 @@ static int32_t msm_actuator_set_param(struct msm_actuator_ctrl_t *a_ctrl,
 	}
 
 	a_ctrl->total_steps = set_info->af_tuning_params.total_steps;
-	pr_err("DIAG set_param: legacy_m=%d act_type=%d reg_tbl_size=%d total_steps=%d region_size=%d i2c_tbl_size=%zu pwd_step=%d\n",
-		a_ctrl->legacy_m,
-		set_info->actuator_params.act_type,
-		set_info->actuator_params.reg_tbl_size,
-		set_info->af_tuning_params.total_steps,
-		set_info->af_tuning_params.region_size,
-		sizeof(struct msm_camera_i2c_reg_array) *
-			(set_info->af_tuning_params.total_steps + 1),
-		set_info->af_tuning_params.pwd_step);
 	if (a_ctrl->legacy_m) {
 		/* M-era elements lack data_type/addr_type/reg_data/delay. */
 		struct msm_actuator_reg_params_legacy_m_t
@@ -2021,6 +2020,8 @@ static int32_t msm_actuator_i2c_probe(struct i2c_client *client,
 		"qcom,legacy-m-userspace-abi");
 	act_ctrl_t->htc_cfgtype = of_property_read_bool(client->dev.of_node,
 		"qcom,actuator-htc-cfgtype");
+	act_ctrl_t->msb_first = of_property_read_bool(client->dev.of_node,
+		"qcom,actuator-msb-first");
 	if (rc < 0) {
 		pr_err("failed rc %d\n", rc);
 		goto probe_failure;
@@ -2110,6 +2111,8 @@ static int32_t msm_actuator_platform_probe(struct platform_device *pdev)
 
 	msm_actuator_t->htc_cfgtype = of_property_read_bool(
 		(&pdev->dev)->of_node, "qcom,actuator-htc-cfgtype");
+	msm_actuator_t->msb_first = of_property_read_bool(
+		(&pdev->dev)->of_node, "qcom,actuator-msb-first");
 
 	rc = of_property_read_u32((&pdev->dev)->of_node, "qcom,cci-master",
 		&msm_actuator_t->cci_master);
