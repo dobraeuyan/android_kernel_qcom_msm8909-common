@@ -4209,8 +4209,7 @@ static int bma2x2_update_delay(struct bma2x2_data *bma2x2, unsigned int delay)
 			}
 		} else {
 			hrtimer_cancel(&bma2x2->accel_timer);
-			ktime = ktime_set(0,
-				atomic_read(&bma2x2->delay) * NSEC_PER_MSEC);
+			ktime = ms_to_ktime(atomic_read(&bma2x2->delay));
 			hrtimer_start(&bma2x2->accel_timer,
 					ktime,
 					HRTIMER_MODE_REL);
@@ -5380,7 +5379,7 @@ static enum hrtimer_restart accel_timer_handle(struct hrtimer *hrtimer)
 	ktime_t ktime;
 
 	bma2x2 = container_of(hrtimer, struct bma2x2_data, accel_timer);
-	ktime = ktime_set(0, atomic_read(&bma2x2->delay) * NSEC_PER_MSEC);
+	ktime = ms_to_ktime(atomic_read(&bma2x2->delay));
 	hrtimer_forward_now(&bma2x2->accel_timer, ktime);
 	bma2x2->accel_wkp_flag = 1;
 	wake_up_interruptible(&bma2x2->accel_wq);
@@ -5866,9 +5865,7 @@ static int bma2x2_set_enable(struct device *dev, int enable)
 							msecs_to_jiffies(delay_ms));
 				}
 			} else {
-				ktime = ktime_set(0,
-						atomic_read(&bma2x2->delay)
-						* NSEC_PER_MSEC);
+				ktime = ms_to_ktime(atomic_read(&bma2x2->delay));
 				hrtimer_start(&bma2x2->accel_timer,
 						ktime, HRTIMER_MODE_REL);
 			}
@@ -6108,9 +6105,14 @@ static int bma2x2_cdev_set_latency(struct sensors_classdev *sensors_cdev,
 		err = bma2x2_set_fifo_enable(bma2x2, true);
 	} else {
 		err = bma2x2_set_fifo_enable(bma2x2, false);
-		if (!err && bma2x2_use_data_polling(bma2x2))
-			mod_delayed_work(bma2x2->data_wq, &bma2x2->work,
-				msecs_to_jiffies(delay));
+		if (!err && bma2x2_use_data_polling(bma2x2)) {
+			if (!bma2x2->pdata->use_hrtimer)
+				mod_delayed_work(bma2x2->data_wq, &bma2x2->work,
+					msecs_to_jiffies(delay));
+			else
+				hrtimer_start(&bma2x2->accel_timer,
+					ms_to_ktime(delay), HRTIMER_MODE_REL);
+		}
 	}
 	if (err)
 		dev_err(&client->dev,
