@@ -2105,7 +2105,9 @@ static void handle_fbd(enum hal_command_response cmd, void *data)
 						inst->prop.height[CAPTURE_PORT];
 
 		if (!(fill_buf_done->flags1 &
-			HAL_BUFFERFLAG_TIMESTAMPINVALID)) {
+			HAL_BUFFERFLAG_TIMESTAMPINVALID) &&
+			!((fill_buf_done->flags1 & HAL_BUFFERFLAG_EOS) &&
+			!fill_buf_done->filled_len1)) {
 			time_usec = fill_buf_done->timestamp_hi;
 			time_usec = (time_usec << 32) |
 				fill_buf_done->timestamp_lo;
