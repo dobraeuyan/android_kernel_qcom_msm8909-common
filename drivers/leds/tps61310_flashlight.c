@@ -356,12 +356,12 @@ static int tps61310_i2c_command(uint8_t address, uint8_t data)
 static int flashlight_turn_off(void)
 {
 	int status;
-	FLT_INFO_LOG("%s\n", __func__);
+	pr_debug("[FLT]TPS %s\n", __func__);
 	gpio_set_value_cansleep(this_tps61310->strb0, 0);
 	gpio_set_value_cansleep(this_tps61310->strb1, 1);
 	tps61310_i2c_command(0x02, 0x08);
 	tps61310_i2c_command(0x01, 0x00);
-	FLT_INFO_LOG("%s %d\n", __func__,this_tps61310->mode_status);
+	pr_debug("[FLT]TPS %s %d\n", __func__, this_tps61310->mode_status);
 	/* Avoid current overflow consumption while flash with 1.5A,
 	 *  enable/disable moden function
 	 */
@@ -2019,20 +2019,19 @@ static const struct i2c_device_id tps61310_id[] = {
 MODULE_DEVICE_TABLE(i2c, tps61310_id);
 static int __maybe_unused tps61310_resume(struct device *dev)
 {
-
-		FLT_INFO_LOG("%s:\n", __func__);
+		pr_debug("[FLT]TPS %s:\n", __func__);
 		if (this_tps61310->mode_pin_suspend_state_low)
 			gpio_set_value_cansleep(this_tps61310->strb1, 1);
 		return 0;
 }
 static int __maybe_unused tps61310_suspend(struct device *dev)
 {
-
-		FLT_INFO_LOG("%s:\n", __func__);
+		pr_debug("[FLT]TPS %s:\n", __func__);
 		if (this_tps61310->mode_pin_suspend_state_low)
 			gpio_set_value_cansleep(this_tps61310->strb1, 0);
 
-		flashlight_turn_off();
+		if (this_tps61310->mode_status != FL_MODE_OFF)
+			flashlight_turn_off();
 		return 0;
 }
 

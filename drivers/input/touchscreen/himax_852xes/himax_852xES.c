@@ -1868,6 +1868,13 @@ static void himax_read_TP_info(struct i2c_client *client)
 		else
 			break;
 		}
+#ifdef HX_SMART_WAKEUP
+		if (atomic_read(&private_ts->suspend_mode) && private_ts->SMWP_enable) {
+			uint8_t buf[2] = { 0x8F, 0x20 };
+			if (i2c_himax_master_write(private_ts->client, buf, 2, HIMAX_I2C_RETRY_TIMES) < 0)
+				E("[himax] %s: I2C access failed addr = 0x%x\n", __func__, private_ts->client->addr);
+		}
+#endif
 		I("END_Himax TP: ESD - Reset\n");
 	}
 #endif
@@ -6034,7 +6041,7 @@ static int himax852xes_suspend(struct device *dev)
 
 	if(ts->suspended)
 	{
-		I("%s: Already suspended. Skipped. \n", __func__);
+		pr_debug("[TP] %s: Already suspended. Skipped.\n", __func__);
 		return 0;
 	}
 	else
@@ -6097,6 +6104,18 @@ if(HX_ON_HAND_SHAKING)//chip on hand shaking,wait hand shaking
 #ifdef HX_SMART_WAKEUP
 	if(ts->SMWP_enable)
 	{
+		uint8_t status[2] = { 0 };
+		if (i2c_himax_read(ts->client, 0xD1, status, 2, HIMAX_I2C_RETRY_TIMES) == 0 &&
+				status[1] == 0xDE) {
+			i2c_himax_write_command(ts->client, HX_CMD_TSSOFF, HIMAX_I2C_RETRY_TIMES);
+			msleep(40);
+			i2c_himax_write_command(ts->client, HX_CMD_TSSLPIN, HIMAX_I2C_RETRY_TIMES);
+			msleep(40);
+			i2c_himax_write_command(ts->client, HX_CMD_TSSLPOUT, HIMAX_I2C_RETRY_TIMES);
+			msleep(40);
+			i2c_himax_write_command(ts->client, HX_CMD_TSSON, HIMAX_I2C_RETRY_TIMES);
+			msleep(50);
+		}
 		atomic_set(&ts->suspend_mode, 1);
 		ts->pre_finger_mask = 0;
 		FAKE_POWER_KEY_SEND=false;
@@ -6230,7 +6249,7 @@ static int fb_notifier_callback(struct notifier_block *self,
 	struct himax_ts_data *ts=
 		container_of(self, struct himax_ts_data, fb_notif);
 
-	I(" %s\n", __func__);
+	pr_debug("[TP] %s\n", __func__);
 	if (evdata && evdata->data && event == FB_EVENT_BLANK && ts &&
 			ts->client) {
 		blank = evdata->data;

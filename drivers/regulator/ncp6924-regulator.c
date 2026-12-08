@@ -596,7 +596,7 @@ static int __maybe_unused ncp6924_suspend(struct device *dev)
 	reg = i2c_get_clientdata(client);
 	total_vreg_num = reg->total_vregs;
 
-	pr_info("%s\n", __func__);
+	pr_debug("%s\n", __func__);
 	for (idx = 0; idx < total_vreg_num; idx++) {
 		if (reg->ncp6924_vregs[idx].always_on)
 			on_vreg_num++;
@@ -616,7 +616,7 @@ static int __maybe_unused ncp6924_resume(struct device *dev)
 	struct ncp6924_regulator *reg;
 	int idx = 0;
 
-	pr_info("%s\n", __func__);
+	pr_debug("%s\n", __func__);
 	reg = i2c_get_clientdata(client);
 	if (ncp6924_is_enable(reg) == false)
 		ncp6924_enable(reg, true);

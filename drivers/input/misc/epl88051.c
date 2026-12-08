@@ -4874,12 +4874,11 @@ static int epl88051_pinctrl_init(struct epl_sensor_priv *epld)
         return 0;
 }
 /*----------------------------------------------------------------------------*/
-#ifdef CONFIG_PM_SLEEP	/* 4.9: el bus i2c sólo mira dev_pm_ops */
+#ifdef CONFIG_PM_SLEEP
 static int epl_sensor_suspend(struct i2c_client *client, pm_message_t mesg)
 {
     struct epl_sensor_priv *epld = epl_sensor_obj;
-    LOG_FUN();
-    LOG_INFO("[%s]: ps=%d, als=%d \r\n", __func__, epld->enable_pflag, epld->enable_lflag);
+    pr_debug("[EPL88051_KPW] %s: ps=%d, als=%d\n", __func__, epld->enable_pflag, epld->enable_lflag);
     epld->als_suspend=1;
 #if 0
     if(epld->enable_pflag == 1){
@@ -4888,7 +4887,6 @@ static int epl_sensor_suspend(struct i2c_client *client, pm_message_t mesg)
         if(epld->enable_lflag == 1)
         {
             LOG_INFO("[%s]: als enabled! \r\n", __func__);
-            //epl_sensor_restart_polling();
         }
     }
     else{
@@ -4899,7 +4897,7 @@ static int epl_sensor_suspend(struct i2c_client *client, pm_message_t mesg)
 #else
     if(epld->enable_pflag == 1)
     {
-        LOG_INFO("[%s]: ps enabled! \r\n", __func__);
+        pr_debug("[EPL88051_KPW] %s: ps enabled!\n", __func__);
         cancel_delayed_work(&epld->dynk_thd_polling_work);
     }
 
@@ -4936,8 +4934,7 @@ static void epl_sensor_early_suspend(struct early_suspend *h)
 static void epl_sensor_resume_work(struct work_struct *work)
 {
 	struct epl_sensor_priv *epld = epl_sensor_obj;
-	LOG_FUN();
-    LOG_INFO("[%s]: ps=%d, als=%d \r\n", __func__, epld->enable_pflag, epld->enable_lflag);
+	pr_debug("[EPL88051_KPW] %s: ps=%d, als=%d\n", __func__, epld->enable_pflag, epld->enable_lflag);
 	epld->als_suspend=0;
 	epld->ps_suspend=0;
 
@@ -4968,7 +4965,7 @@ static void epl_sensor_resume_work(struct work_struct *work)
 #else
     if(epld->enable_pflag == 1)
     {
-        LOG_INFO("[%s]: ps enabled! \r\n", __func__);
+        pr_debug("[EPL88051_KPW] %s: ps enabled!\n", __func__);
         epl_sensor_restart_dynk_polling();
     }
 
@@ -4978,11 +4975,14 @@ static void epl_sensor_resume_work(struct work_struct *work)
 static int epl_sensor_resume(struct i2c_client *client)
 {
 	struct epl_sensor_priv *epld = epl_sensor_obj;
-	LOG_FUN();
+	pr_debug("[EPL88051_KPW] %s: ps=%d, als=%d\n", __func__, epld->enable_pflag, epld->enable_lflag);
 
-	LOG_INFO("[%s]++\n", __func__);
-	schedule_work(&epld->resume_work);
-	LOG_INFO("[%s]--\n", __func__);
+	if (epld->enable_pflag == 1) {
+		schedule_work(&epld->resume_work);
+	} else {
+		epld->als_suspend = 0;
+		epld->ps_suspend = 0;
+	}
 
 	return 0;
 }
