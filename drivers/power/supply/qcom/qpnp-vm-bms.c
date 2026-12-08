@@ -3216,6 +3216,11 @@ static ssize_t vm_bms_read(struct file *file, char __user *buf, size_t count,
 		goto fail_read;
 	}
 
+	mutex_lock(&chip->bms_data_mutex);
+	if (!chip->data_ready)
+		pm_relax(chip->dev);
+	mutex_unlock(&chip->bms_data_mutex);
+
 	rc = wait_event_interruptible(chip->bms_wait_q, chip->data_ready);
 	if (rc) {
 		pr_debug("wait failed! rc=%d\n", rc);
@@ -3238,10 +3243,9 @@ static ssize_t vm_bms_read(struct file *file, char __user *buf, size_t count,
 	}
 	pr_debug("Data copied!!\n");
 	chip->data_ready = 0;
+	pm_wakeup_event(chip->dev, BMS_READ_TIMEOUT);
 
 	mutex_unlock(&chip->bms_data_mutex);
-	/* wakelock-timeout for userspace to pick up */
-	pm_wakeup_event(chip->dev, BMS_READ_TIMEOUT);
 
 	return sizeof(chip->bms_data);
 
